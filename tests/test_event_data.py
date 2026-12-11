@@ -19,7 +19,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 X86 = os.environ.get("REFROZEN_X86RECOMP", os.path.join(ROOT, "tools", "x86recomp"))
-CXX = "/opt/homebrew/opt/llvm/bin/clang++"
+CXX = os.path.join(os.environ.get("REFROZEN_LLVM_BIN", "/opt/homebrew/opt/llvm/bin"), "clang++")
 HELPERS = (("6F40B6C0", 0x38), ("6F26FC10", 0x2C))  # each helper and its ecx on the no-unit path
 CF, PF, ZF, SF, OF = 0x1, 0x4, 0x40, 0x80, 0x800
 failures = 0

@@ -36,8 +36,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 X86 = os.environ.get("REFROZEN_X86RECOMP", os.path.join(ROOT, "tools", "x86recomp"))
 BUILD = os.environ.get("REFROZEN_X86RECOMP_BUILD", os.path.join(X86, "out", "build", "debug"))
 LIFT = os.path.join(BUILD, "tools", "lifter", "recomp_lift")
-LLVM = "/opt/homebrew/opt/llvm/bin"
+LLVM = os.environ.get("REFROZEN_LLVM_BIN", "/opt/homebrew/opt/llvm/bin")  # Linux: e.g. /usr/lib/llvm-22/bin
 CXX = os.path.join(LLVM, "clang++")
+SHLIB = ".dylib" if sys.platform == "darwin" else ".so"
 EXEC, RW = 0x60000020, 0xC0000040
 failures = 0
 

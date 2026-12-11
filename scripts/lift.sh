@@ -23,7 +23,8 @@ PINNED="$ROOT/config/symbols"
 LIFTSYM="$ROOT/game/symbols-lift"
 DEVSYM="$ROOT/game/symbols"
 CFG="$ROOT/config"
-PYTHON=/opt/homebrew/bin/python3
+PYTHON="${PYTHON:-/opt/homebrew/bin/python3}"
+LLVM_BIN="${REFROZEN_LLVM_BIN:-/opt/homebrew/opt/llvm/bin}"  # Linux: e.g. /usr/lib/llvm-22/bin
 
 # module file (relative to the install) : symbols/config name
 MODULES=(
@@ -41,7 +42,7 @@ for i in "${!MODULES[@]}"; do
   cp "$PINNED/$name/functions.tsv" "$dir/"
   "$PYTHON" -I "$ROOT/scripts/jumptable_corrections.py" "$PINNED/$name/jumptables.tsv" \
     "$CFG/jumptable_corrections.tsv" "$name" > "$dir/jumptables.tsv"
-  PATH="/opt/homebrew/opt/llvm/bin:$PATH" "$PYTHON" -I "$ROOT/tools/x86recomp/tools/pe_symbols.py" \
+  PATH="$LLVM_BIN:$PATH" "$PYTHON" -I "$ROOT/tools/x86recomp/tools/pe_symbols.py" \
     "$INSTALL/$file" --out "$dir" > /dev/null
   for f in instructions.tsv noncode.tsv; do
     if [ -f "$DEVSYM/$name/$f" ]; then cp "$DEVSYM/$name/$f" "$dir/"; fi

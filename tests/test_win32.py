@@ -62,6 +62,7 @@ Needs scripts/setup_tools.sh (tools/x86recomp built) and Homebrew LLVM.
 """
 import hashlib
 import os
+import platform
 import shutil
 import re
 import socket
@@ -1033,6 +1034,10 @@ def build_text(g):
     q += ASSOC("A2", 0x33) + RF("A2", g.qbuf[5], 64, OV[9])
     q += f"  mov {QW('lg')}, 1{NL}" + g.call(21, QW("C3"), 0xFFFF, 0x80, g.qv["lg"], 4) + g.call(3, QW("C3"))
     q += GQ(2000) + PACKET("Q: the reset connection", False, 0x33, OV[9], 0, 64) + STATUS("Q: the reset connection", OV[9], 0xC000020D, 0)
+    # send on it: SOCKET_ERROR, WSAECONNRESET (MSDN send), and the process lives
+    # on (Windows has no SIGPIPE).
+    q += g.call(19, QW("A2"), g.str("z"), 1, 0) + g.chk("Q: send on the reset connection fails", g.eq(-1))
+    q += g.call(111) + g.chk("Q: ... WSAECONNRESET", g.eq(10054))
     q += g.call(3, QW("A2")) + g.chk("Q: closesocket after its read ended", g.eq(0)) + NONE("Q: ... no packet")
     # AcceptEx cancelled by closing its accepting socket
     q += SOCKQ("A3") + AE(QW("L"), QW("A3"), OV[10]) + g.call(3, QW("A3"))
@@ -1442,7 +1447,8 @@ def link_key(cmd, tmp):
                 with open(os.path.join(d, n), "rb") as f:
                     h.update(b"\0" + os.path.relpath(os.path.join(d, n), src).encode() + b"\0" + f.read())
     for lib in ("runtime", "opengl", "x87", "image"):
-        r = subprocess.run(["nm", "-gUj", os.path.join(tl.BUILD, f"librecomp_{lib}.dylib")],
+        nm = "nm" if sys.platform == "darwin" else os.path.join(tl.LLVM, "llvm-nm")
+        r = subprocess.run([nm, "-gUj", os.path.join(tl.BUILD, f"librecomp_{lib}{tl.SHLIB}")],
                            capture_output=True, check=True)
         h.update(b"\0" + r.stdout)
     return h.hexdigest()
@@ -1473,7 +1479,8 @@ def run(tmp, binp, mode, during=None, **extra):
     return r.returncode, out, fatal.group(1) if fatal else None
 
 
-STALL_RE = re.compile(r"stall: frame (\d+) took ([\d.]+) ms at t=([\d.]+) s \[(\w+)[^\]]*\]: ([^|]*)(?:\| imports: ([^|]*))?(?:\| untimed: [^|]*)?(?:\| samples (\d+)(?:, guest fn: ([^,]*))?)?")
+# One report per line: without the sampler (off the Mac) no "| samples" ends it.
+STALL_RE = re.compile(r"stall: frame (\d+) took ([\d.]+) ms at t=([\d.]+) s \[(\w+)[^\]\n]*\]: ([^|\n]*)(?:\| imports: ([^|\n]*))?(?:\| untimed: [^|\n]*)?(?:\| samples (\d+)(?:, guest fn: ([^,\n]*))?)?")
 
 
 def stalls(log):
@@ -1829,9 +1836,12 @@ def main():
                 check("S: pure getters are counted, not timed (GetTickCount in the loop)",
                       bool(re.search(r"\| untimed: GetTickCount x([3-9]|\d\d+)", f7["raw"])) and
                       "GetTickCount " not in f7["imports"], True)
-                check("S: the sampler names the guest function waiting in Sleep", f3["guest"][:1], ["00401000"])
-                check("S: the sampler names the guest function looping", f7["guest"][:1], ["00401000"])
-                check("S: samples cover the frame (about one per 2 ms)", f3["samples"] >= 40, True)
+                if sys.platform == "darwin" and platform.machine() == "arm64":  # the sampler's only host
+                    check("S: the sampler names the guest function waiting in Sleep", f3["guest"][:1], ["00401000"])
+                    check("S: the sampler names the guest function looping", f7["guest"][:1], ["00401000"])
+                    check("S: samples cover the frame (about one per 2 ms)", f3["samples"] >= 40, True)
+                else:
+                    check("S: the sampler says it is off on this host", "(sampler off," in log, True)
                 # A report that takes 150 ms (test aid): the next frame shows it as
                 # recorder time but is a stall only by its own content.
                 code, out, fatal = run(tmp, binp, "S", STALL="100", TEST_STALL_REPORT_MS="150")

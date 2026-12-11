@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 X86 = os.environ.get("REFROZEN_X86RECOMP", os.path.join(ROOT, "tools", "x86recomp"))
 BUILD = os.environ.get("REFROZEN_X86RECOMP_BUILD", os.path.join(X86, "out", "build", "debug"))
 LIFT = os.path.join(BUILD, "tools", "lifter", "recomp_lift")
-CXX = "/opt/homebrew/opt/llvm/bin/clang++"
+CXX = os.path.join(os.environ.get("REFROZEN_LLVM_BIN", "/opt/homebrew/opt/llvm/bin"), "clang++")
 BASE = 0x00100000            # image base: everything below the 4 MiB test arena
 TEXT, DATA = BASE + 0x1000, BASE + 0x2000
 failures = 0
@@ -328,7 +328,7 @@ def test_code_span():
         sym = os.path.join(tmp, "pe")
         p = subprocess.run([sys.executable, "-I", os.path.join(X86, "tools", "pe_symbols.py"),
                             os.path.join(tmp, "t.exe"), "--out", sym],
-                           capture_output=True, text=True, env=dict(os.environ, PATH="/opt/homebrew/opt/llvm/bin:" + os.environ["PATH"]))
+                           capture_output=True, text=True, env=dict(os.environ, PATH=os.path.dirname(CXX) + ":" + os.environ["PATH"]))
         rows = open(os.path.join(sym, "exports.tsv")).read().splitlines()[1:] if p.returncode == 0 else []
         check("0004 pe_symbols: export in MIXER is a function",
               [r.split("\t")[:3] for r in rows], [[f"{mixer_va:08X}", "func", "Mix"]])
