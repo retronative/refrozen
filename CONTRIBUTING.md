@@ -23,6 +23,22 @@ happened and what you expected. Attach logs and screenshots only if they contain
 or keys. Crash reports are saved in `~/Library/Application Support/refrozen/crashes/` (or
 `$XDG_DATA_HOME/refrozen/crashes/` when `XDG_DATA_HOME` is set).
 
+## Testing the Linux alpha
+
+The Linux alpha (0.3.0-alpha.1, source only, experimental) has only run with software rendering on
+a machine without a GPU, and without sound. **GPU gameplay testing is still pending:** if you have
+a Linux PC with a GPU, please build it ([reference/LINUX.md](reference/LINUX.md)), play an AI
+match and [open an issue](https://github.com/retronative/refrozen/issues) with:
+
+- the alpha version (and commit), your distribution and version, CPU, GPU and driver version;
+- graphics (correct, glitches), audio (heard, crackles, silent), input (keyboard, mouse);
+- the AI-match result (map, length, how it ended) and performance (fps, freezes);
+- relevant logs: the setup's (`~/.local/share/reFrozen/logs/`), the game's output, and crash
+  reports (`~/.local/share/refrozen/crashes/`).
+
+Use your own legally obtained game files, and keep game files and CD keys private: check logs
+and screenshots before attaching them.
+
 ## Development
 
 The project layout, setup and test commands are in [AGENTS.md](AGENTS.md). In short:

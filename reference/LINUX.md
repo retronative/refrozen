@@ -1,7 +1,7 @@
 # reFrozen on Linux (experimental, developers only)
 
-Status: milestone L1, branch `feat/linux-sockets`. Linux is not a supported platform and has no
-release. Everything below was OBSERVED on one machine: a GCP e2-standard-8 VM (8 vCPU, no GPU),
+Status: milestones L1 and L2, released as the source-only Linux alpha 0.3.0-alpha.1 (experimental;
+no Linux package). Everything below was OBSERVED on one machine: a GCP e2-standard-8 VM (8 vCPU, no GPU),
 Ubuntu 26.04.1 LTS x86-64, 2026-12-11. arm64 Linux is untested.
 
 ## What works (OBSERVED on that VM)
