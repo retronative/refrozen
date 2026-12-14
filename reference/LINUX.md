@@ -12,6 +12,9 @@ Ubuntu 26.04.1 LTS x86-64, 2026-12-11. arm64 Linux is untested.
   `test_run_on_stack`, `test_lan_broadcast`, `test_jumptable_corrections`, `test_event_data`,
   `test_win32` (582 checks; the stall sampler exists only on macOS arm64), and the Linux-only
   mutants L1-S1–L1-S5 (`tests/mutate.py`, see `reference/TEST_COVERAGE.md`).
+- `scripts/native_install.py` from the player's installers (RoC and TFT 1.21b, the 1.26a patch;
+  keys on stdin, `REFROZEN_STORMLIB=libstorm.so.9`): 49 s, `--verify` against the macOS-made
+  install PASS (all files identical; only the owner-name key file font.clh differs: another `--owner`).
 - `scripts/lift.sh`: byte-identical output to macOS for the same tools, config and game binaries.
 - `build/main/refrozen`, run under Xvfb with software Vulkan (lavapipe): the menus, a DotA
   6.83d AI lobby and a full 65-minute match with nine computer players, to the score screen.
@@ -21,11 +24,38 @@ Ubuntu 26.04.1 LTS x86-64, 2026-12-11. arm64 Linux is untested.
 - **GPU gameplay: not tested.** The VM has no GPU; rendering was software (lavapipe), about
   10–23 fps.
 - **Sound: not heard.** Audio went to SDL's dummy driver (`SDL_AUDIO_DRIVER=dummy`).
-- The player's install path (`scripts/native_install.py` from the installers) has not been run on
-  Linux: the install used was made by it on a Mac and copied.
 - `test_mutate.py`: the first-run builder's checks need Xcode (`xcrun`) and fail on Linux (the
   builder is macOS-only).
-- LAN between Linux and other machines, packaging, and the setup app: not started.
+- LAN between Linux and other machines, packaging, a graphical setup, a desktop entry: not started.
+- The setup below needs a source checkout and the whole build toolchain; `setup_tools.sh` and
+  `lift.sh` still write `tools/`, `build/` and `game/symbols-lift/` inside the checkout. No stamp
+  says when a built game is stale: run `build` again after updating the checkout.
+
+## First-run setup and launcher (`scripts/linux_setup.py`)
+
+The player's path on Linux, a terminal script (no GUI toolkit): from a checkout,
+
+```sh
+python3 -I scripts/linux_setup.py check     # missing packages and the apt command to install them
+python3 -I scripts/linux_setup.py [all] --roc "<RoC installer dir>" --tft "<TFT installer dir>" \
+  --patch "<War3TFT_126a_English.exe>" --owner "<name>"   # options not given are asked for
+python3 -I scripts/linux_setup.py launch [game arguments]
+```
+
+`all` checks the packages, checks the three inputs by size and SHA-256 (the versions the macOS
+setup accepts), builds the tools (`setup_tools.sh`), asks for the two CD keys without echo
+(standard input when it is not a terminal) and installs with `native_install.py` (the keys on its
+standard input only), lifts (`lift.sh`) and compiles (CMake, Ninja, the commands below). Data:
+`$XDG_DATA_HOME/reFrozen` (default `~/.local/share/reFrozen`): `game/`, `generated/`, `build/`,
+`logs/`. OBSERVED on a fresh VM of the same kind (Ubuntu 26.04.1, e2-standard-8, 2026-12-11):
+`check` listed the 18 missing packages (git, rsync and python3 come with the image); `apt-get
+install` alone failed there (no package lists yet), so the printed command runs `apt-get update`
+first; then `all` ran in 1029 s (tools, install, lift, compile); the install's 196 loose files are
+byte-identical to the macOS-made install's and 12 of its 13 MPQs too (war3.mpq, which holds the
+owner name in font.clh, differs and is 1 byte larger: HYPOTHESIS, the different owner name); `all`
+again skipped install and build; `launch` under Xvfb (SDL_GPU on Vulkan; the VM has no GPU
+device, so software Vulkan, presumably lavapipe; `SDL_AUDIO_DRIVER=dummy`) reached the main
+menu. Tested by `tests/test_linux_setup.py` (Linux only) and mutants L2-U1–L2-U12.
 
 ## Build (the commands that ran)
 

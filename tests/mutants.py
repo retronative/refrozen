@@ -26,6 +26,7 @@ TESTS = {
     "bcast": "test_lan_broadcast.py",
     "version": "test_release_version.py",
     "event": "test_event_data.py",
+    "linuxsetup": "test_linux_setup.py",
 }
 
 # Focused runs (mutate.py --focused): the test_win32 --modes group that prints
@@ -87,6 +88,7 @@ CHANGE_SCOPE = (
     ("tools/x86recomp/tools/lifter/", "", "test:loader"),
     ("tools/x86recomp/tools/lifter/", "", "test:win32"),
     ("tools/x86recomp/CMakeLists.txt", "", "tools/x86recomp/"),  # build flags of everything it builds
+    ("reference/LINUX.md", "", "test:linuxsetup"),  # test_linux_setup checks the package list against it
 )
 
 K32 = "tools/x86recomp/src/runtime/hle/kernel32.cpp"
@@ -126,6 +128,7 @@ M6W = "scripts/m6_watchdog.py"
 POCB = "scripts/poc/build_module.sh"
 MAIN = "src/main.cpp"
 SETUP = "app/setup/Core.swift"
+LSETUP = "scripts/linux_setup.py"
 
 MUTANTS = [
     # ---- M2: loader (patch 0007) ---------------------------------------------
@@ -1907,4 +1910,55 @@ MUTANTS = [
          fault="SO_NOSIGPIPE not set: a send on a reset connection kills the process",
          old="  SetOpt(fd, SOL_SOCKET, SO_NOSIGPIPE, 1);\n#else", new="  (void)fd;\n#else",
          expect="Q: send on the reset connection fails"),
+    # The Linux first-run setup and launcher (scripts/linux_setup.py).
+    dict(id="L2-U1", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="a relative XDG_DATA_HOME is used as the data folder's base",
+         old="    base = xdg if os.path.isabs(xdg) else", new="    base = xdg if xdg else",
+         expect="xdg: a relative XDG_DATA_HOME is ignored"),
+    dict(id="L2-U2", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="a package dpkg-query knows in any status (config-files) counts as installed",
+         old='        if r.stdout.strip() != "installed":', new="        if r.returncode != 0:",
+         expect="check: config-files counts as missing"),
+    dict(id="L2-U3", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="an input of the right size is accepted without its hash",
+         old="    if os.path.getsize(f) == size and digest == sha:", new="    if os.path.getsize(f) == size:",
+         expect="input: a fake tome of the real size is refused"),
+    dict(id="L2-U4", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the keys reach the installer in the wrong order (TFT first)",
+         old='stdin_text=f"{keys[0]}\\n{keys[1]}\\n"', new='stdin_text=f"{keys[1]}\\n{keys[0]}\\n"',
+         expect="install: the keys reach the installer's stdin, RoC first"),
+    dict(id="L2-U5", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the keys are not removed from the output and the log",
+         old='            text = text.replace(s, "•••")\n', new="            pass\n",
+         expect="install: no key in the output"),
+    dict(id="L2-U6", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the keys are also given to the installer in its environment",
+         old="    env = dict(os.environ, REFROZEN_STORMLIB=storm)\n",
+         new='    env = dict(os.environ, REFROZEN_STORMLIB=storm, REFROZEN_KEYS=",".join(keys))\n',
+         expect="install: no key in the installer's environment"),
+    dict(id="L2-U7", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="a failed install leaves its temporary folder",
+         old="    finally:\n        shutil.rmtree(tmp, ignore_errors=True)\n", new="    finally:\n        pass\n",
+         expect="install: a failed install leaves no temporary folder"),
+    dict(id="L2-U8", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the installer runs before the tools (bnupdate_patch) are built",
+         old="    tools(log)\n    storm = ", new="    storm = ",
+         expect="install: the tools are built before the installer runs"),
+    dict(id="L2-U9", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the build compiles the repository's lift, not the one in the data folder",
+         old='f"-DREFROZEN_GENERATED={generated}"', new='"-DREFROZEN_GENERATED=" + os.path.join(ROOT, "game", "generated", "war3")',
+         expect="build: cmake builds the lift in the data folder"),
+    dict(id="L2-U10", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the launcher is not given the installed game",
+         old='    os.execv(exe, [exe, "--game", game] + extra)', new="    os.execv(exe, [exe] + extra)",
+         expect="launch: the game folder and the arguments"),
+    dict(id="L2-U11", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the keys are read on a terminal with echo (input instead of getpass)",
+         old='    text = getpass.getpass(f"{product} CD key: ") if', new='    text = input(f"{product} CD key: ") if',
+         expect="terminal: no key echoed"),
+    dict(id="L2-U12", milestone="L2", area="linux setup", file=LSETUP, test="linuxsetup", hosts=["linux"], host_reason="scripts/linux_setup.py runs on Linux only (it refuses other hosts): gated on the Linux VM",
+         fault="the printed command installs without updating the package lists (fails on a fresh image)",
+         old='"install them with:\\n  sudo apt-get update && sudo apt-get install -y "',
+         new='"install them with:\\n  sudo apt-get install -y "',
+         expect="check: the install command updates the package lists first"),
 ]
