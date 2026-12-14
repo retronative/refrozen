@@ -23,7 +23,10 @@ Results:
                 reported as WRONG-EQUIVALENT
   INVALID       the mutant does not apply exactly once, or the build fails:
                 never counted as a kill
-Exit 0 iff every selected mutant is KILLED or EQUIVALENT.
+  SKIPPED-HOST  the mutant's code is compiled only on other hosts (its
+                `hosts`, sys.platform values, and `host_reason`): not run here,
+                never counted as a kill; it must pass the gate on such a host
+Exit 0 iff every selected mutant is KILLED or EQUIVALENT, or SKIPPED-HOST.
 
 Without --focused this is the release-level gate: every selected
 mutant, its whole test, one at a time.
@@ -69,8 +72,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRATCH = os.path.join(ROOT, "build", "mutate")
 SRC_X86 = os.path.join(ROOT, "tools", "x86recomp")
 DEPS = os.path.join(SRC_X86, "out", "build", "debug", "_deps")
-PY = "/opt/homebrew/bin/python3"
-LLVM = "/opt/homebrew/opt/llvm"
+PY = os.environ.get("PYTHON", "/opt/homebrew/bin/python3")
+LLVM = os.environ.get("REFROZEN_LLVM_ROOT", "/opt/homebrew/opt/llvm")  # Linux: e.g. /usr/lib/llvm-22
 X86_TARGETS = ["recomp_lift", "recomp_runtime", "recomp_x87", "recomp_image", "recomp_opengl"]
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -194,6 +197,13 @@ def mutate_one(m, timeout, scratch=SCRATCH, args=()):
 
 
 PRINT = threading.Lock()
+
+
+def host_skip(m, platform=sys.platform):
+    """Why mutant `m` cannot run on this host (its code is compiled only on
+    the hosts it names), or None."""
+    hosts = m.get("hosts")
+    return None if not hosts or platform in hosts else f"{platform}: {m['host_reason']}"
 
 
 def report(m, status, detail, t0):
@@ -413,6 +423,13 @@ def main():
     ids = [m["id"] for m in MUTANTS]
     if len(ids) != len(set(ids)):
         sys.exit("duplicate mutant ids in tests/mutants.py")
+    skipped = [(m, "SKIPPED-HOST", host_skip(m)) for m in sel if host_skip(m)]
+    sel = [m for m in sel if not host_skip(m)]
+    for m, s, d in skipped:
+        report(m, s, d, time.time())
+    if not sel:
+        print(f"\nSKIPPED-HOST {len(skipped)} (of {len(skipped)})")
+        return 0
     needs_x86 = any(m["file"].startswith("tools/x86recomp/") for m in sel)
 
     if a.focused:
@@ -442,6 +459,8 @@ def main():
         if needs_x86:
             build()  # leave the scratch build matching the sources
 
+    ran = results
+    results = skipped + results
     counts = {}
     for _, s, _ in results:
         counts[s] = counts.get(s, 0) + 1
@@ -452,7 +471,7 @@ def main():
             for m, s, d in results:
                 f.write("\t".join([m["id"], m["milestone"], m["area"], m["file"], m["fault"], TESTS[m["test"]],
                                    m["expect"], s, d.replace("\t", " ")]) + "\n")
-    return 0 if all(s in ("KILLED", "EQUIVALENT") for _, s, _ in results) else 1
+    return 0 if all(s in ("KILLED", "EQUIVALENT") for _, s, _ in ran) else 1
 
 
 if __name__ == "__main__":

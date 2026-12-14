@@ -1,0 +1,173 @@
+diff --git a/src/runtime/hle/wsock32_socket.cpp b/src/runtime/hle/wsock32_socket.cpp
+index cc20781..7ecbecd 100644
+--- a/src/runtime/hle/wsock32_socket.cpp
++++ b/src/runtime/hle/wsock32_socket.cpp
+@@ -33,12 +33,20 @@
+ #include <netinet/in.h>
+ #include <netinet/tcp.h>
+ #include <poll.h>
++#if defined(__APPLE__)
+ #include <sys/event.h>
++#else
++#include <sys/epoll.h>
++#endif
++#if !defined(SO_LINGER_SEC)
++#define SO_LINGER_SEC SO_LINGER  // Linux: l_linger is in seconds already (socket(7))
++#endif
+ #include <sys/ioctl.h>
+ #include <sys/socket.h>
+ #include <unistd.h>
+ 
+ #include <cerrno>
++#include <csignal>
+ #include <cstdio>
+ #include <cstring>
+ #include <list>
+@@ -194,7 +202,9 @@ bool ToHost(uint32_t va, uint32_t len, sockaddr_in* out, uint32_t* err) {
+     return false;
+   }
+   std::memset(out, 0, sizeof *out);
++#if defined(__APPLE__)
+   out->sin_len = sizeof *out;
++#endif
+   out->sin_family = AF_INET;
+   std::memcpy(&out->sin_port, GPtr(va + 2), 2);
+   std::memcpy(&out->sin_addr, GPtr(va + 4), 4);
+@@ -214,6 +224,18 @@ bool ToGuest(const sockaddr_in& a, uint32_t va, uint32_t lenp) {
+ 
+ int SetOpt(int fd, int level, int name, int v) { return setsockopt(fd, level, name, &v, sizeof v); }
+ 
++// A reset peer is an error, not SIGPIPE (Windows has no such signal). Linux
++// has no per-socket SO_NOSIGPIPE: the process ignores SIGPIPE instead, once.
++void NoSigPipe(int fd) {
++#if defined(SO_NOSIGPIPE)
++  SetOpt(fd, SOL_SOCKET, SO_NOSIGPIPE, 1);
++#else
++  (void)fd;
++  static std::once_flag once;
++  std::call_once(once, [] { std::signal(SIGPIPE, SIG_IGN); });
++#endif
++}
++
+ // ---- creating, binding, closing -----------------------------------------------
+ 
+ HLE_NAMED("wsock32.dll", "#23", socket, 3) {  // socket(af, type, protocol)
+@@ -224,7 +246,7 @@ HLE_NAMED("wsock32.dll", "#23", socket, 3) {  // socket(af, type, protocol)
+   int fd = ::socket(AF_INET, type == 1 ? SOCK_STREAM : SOCK_DGRAM, 0);
+   if (fd < 0) return SetLastError(WsaError(errno)), kInvalidSocket;
+   fcntl(fd, F_SETFD, FD_CLOEXEC);
+-  SetOpt(fd, SOL_SOCKET, SO_NOSIGPIPE, 1);  // a reset peer is an error, not SIGPIPE
++  NoSigPipe(fd);
+   if (type == 1) SetOpt(fd, SOL_SOCKET, SO_REUSEADDR, 1);  // TIME_WAIT never blocks a bind
+   Sock s;
+   s.fd = fd;
+@@ -365,7 +387,7 @@ HLE_NAMED("wsock32.dll", "#1", accept, 3) {  // accept(s, addr, addrlen)
+   int fd = ::accept(s.fd, reinterpret_cast<sockaddr*>(&a), &n);
+   if (fd < 0) return SetLastError(WsaError(errno)), kInvalidSocket;
+   fcntl(fd, F_SETFD, FD_CLOEXEC);
+-  SetOpt(fd, SOL_SOCKET, SO_NOSIGPIPE, 1);
++  NoSigPipe(fd);
+   int fl = fcntl(fd, F_GETFL);
+   fcntl(fd, F_SETFL, s.nonblocking ? fl | O_NONBLOCK : fl & ~O_NONBLOCK);  // the listener's mode
+   Sock t;
+@@ -592,11 +614,22 @@ uint32_t StatusOf(int e) {
+ 
+ // Wakes the I/O thread once when `o` is readable (or closed by its peer).
+ void Arm(const SocketObject& o) {
++#if defined(__APPLE__)
+   struct kevent ev;
+   EV_SET(&ev, o.s.fd, EVFILT_READ, EV_ADD | EV_ENABLE | EV_DISPATCH, 0, 0,
+          reinterpret_cast<void*>(uintptr_t(o.id)));
+   if (kevent(g_kq, &ev, 1, nullptr, 0, nullptr) != 0)
+     FatalF("socket I/O: kevent: %s", std::strerror(errno));
++#else
++  // epoll (Linux): one shot, as EV_DISPATCH. A registration ends with its
++  // descriptor (closed, or replaced by dup2 in TryAccept), so add it again.
++  epoll_event ev{};
++  ev.events = EPOLLIN | EPOLLRDHUP | EPOLLONESHOT;
++  ev.data.u64 = o.id;
++  if (epoll_ctl(g_kq, EPOLL_CTL_MOD, o.s.fd, &ev) != 0 &&
++      (errno != ENOENT || epoll_ctl(g_kq, EPOLL_CTL_ADD, o.s.fd, &ev) != 0))
++    FatalF("socket I/O: epoll_ctl: %s", std::strerror(errno));
++#endif
+ }
+ 
+ std::list<Op>::iterator End(std::list<Op>::iterator it, uint32_t status, uint32_t bytes) {
+@@ -648,7 +681,7 @@ bool TryAccept(const Op& op, uint32_t* status, uint32_t* bytes) {
+     return true;
+   }
+   // The connection takes over the accepting socket's descriptor, in its mode.
+-  SetOpt(fd, SOL_SOCKET, SO_NOSIGPIPE, 1);
++  NoSigPipe(fd);
+   int fl = fcntl(fd, F_GETFL);
+   fcntl(fd, F_SETFL, op.target->s.nonblocking ? fl | O_NONBLOCK : fl & ~O_NONBLOCK);
+   int tfd = op.target->s.fd;
+@@ -683,20 +716,34 @@ void Service(uint64_t id) {
+ 
+ void IoThread(int kq) {
+   for (;;) {
++#if defined(__APPLE__)
+     struct kevent ev[32];
+     int n = kevent(kq, nullptr, 0, ev, 32, nullptr);
+     if (n < 0 && errno == EINTR) continue;
+     if (n < 0) FatalF("socket I/O: kevent: %s", std::strerror(errno));
+     std::lock_guard<std::mutex> l(g_mu);
+     for (int i = 0; i < n; i++) Service(uint64_t(uintptr_t(ev[i].udata)));
++#else
++    epoll_event ev[32];
++    int n = epoll_wait(kq, ev, 32, -1);
++    if (n < 0 && errno == EINTR) continue;
++    if (n < 0) FatalF("socket I/O: epoll_wait: %s", std::strerror(errno));
++    std::lock_guard<std::mutex> l(g_mu);
++    for (int i = 0; i < n; i++) Service(ev[i].data.u64);
++#endif
+   }
+ }
+ 
+ // Under g_mu: `op` pends from now on.
+ void Queue(Op op) {
+   if (g_kq < 0) {
++#if defined(__APPLE__)
+     g_kq = kqueue();
+     if (g_kq < 0) FatalF("socket I/O: kqueue: %s", std::strerror(errno));
++#else
++    g_kq = epoll_create1(EPOLL_CLOEXEC);
++    if (g_kq < 0) FatalF("socket I/O: epoll_create1: %s", std::strerror(errno));
++#endif
+     std::thread(IoThread, g_kq).detach();
+   }
+   g_ops.push_back(std::move(op));
+diff --git a/tests/lan_broadcast_test.cpp b/tests/lan_broadcast_test.cpp
+index c6c3b48..756bf20 100644
+--- a/tests/lan_broadcast_test.cpp
++++ b/tests/lan_broadcast_test.cpp
+@@ -39,7 +39,9 @@ struct List {
+ 
+   sockaddr* V4(const char* dotted) {
+     sockaddr_in a{};
++#if defined(__APPLE__)
+     a.sin_len = sizeof a;
++#endif
+     a.sin_family = AF_INET;
+     a.sin_addr.s_addr = A(dotted);
+     v4.push_back(a);
+@@ -57,7 +59,9 @@ struct List {
+   void AddV6(const char* name, unsigned flags) {
+     names.emplace_back(name);
+     sockaddr_in6 a{};
++#if defined(__APPLE__)
+     a.sin6_len = sizeof a;
++#endif
+     a.sin6_family = AF_INET6;
+     v6.push_back(a);
+     ifaddrs n{};
+@@ -74,6 +78,9 @@ struct List {
+   const ifaddrs* Head() const { return nodes.empty() ? nullptr : &nodes.front(); }
+ };
+ 
++#if !defined(IFF_SIMPLEX)
++#define IFF_SIMPLEX 0  // BSD only: Linux interfaces have no such flag
++#endif
+ constexpr unsigned kLan = IFF_UP | IFF_RUNNING | IFF_BROADCAST | IFF_SIMPLEX | IFF_MULTICAST;
+ 
+ std::vector<uint32_t> Targets(const List& l) { return LanBroadcastTargets(l.Head()); }

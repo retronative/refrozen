@@ -146,6 +146,9 @@ scripts/wine_loadtest.sh game/wine-oracle 'Maps\Download\<map>.w3x' 60 game/load
   test or group with timing, network or all-core work goes into those lists. The default run
   (whole tests, one tree, about 2.8 h) stays available as the reference and the fallback; the
   two gave the same result for every mutant (`reference/TEST_COVERAGE.md`).
+- A mutant of code that only some hosts compile names them (`hosts`, sys.platform values, with
+  `host_reason`): `tests/mutate.py` reports it SKIPPED-HOST elsewhere, never a kill, and it must be
+  gated on such a host (the Linux-only mutants on the Linux VM, under Xvfb).
 - Tests stay deterministic; never weaken an assertion, suppress a failure or change production
   behaviour only to satisfy a test.
 

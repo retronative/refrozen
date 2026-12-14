@@ -14,7 +14,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOLS="$ROOT/tools"
-LLVM_ROOT="${LLVM_ROOT:-/opt/homebrew/opt/llvm}"
+LLVM_ROOT="${LLVM_ROOT:-/opt/homebrew/opt/llvm}"          # Linux: e.g. /usr/lib/llvm-22
+STORMLIB="${STORMLIB:-/opt/homebrew/opt/stormlib}"         # Linux (libstorm-dev): /usr
 X86RECOMP_BASE=ad1b16b30b3cc049e47a1ebbf96e8066b32191e1   # JTM-rootstorm/x86recomp main, 2026-10-19
 
 mkdir -p "$TOOLS" "$ROOT/build"
@@ -33,6 +34,6 @@ fi
 cmake --preset debug -DRECOMP_LLVM_ROOT="$LLVM_ROOT" > /dev/null
 cmake --build --preset debug
 
-clang -O2 -Wall -I/opt/homebrew/opt/stormlib/include "$ROOT/scripts/mpq_extract.c" \
-  -L/opt/homebrew/opt/stormlib/lib -lstorm -o "$ROOT/build/mpq_extract"
+clang -O2 -Wall -I"$STORMLIB/include" "$ROOT/scripts/mpq_extract.c" \
+  -L"$STORMLIB/lib" -lstorm -o "$ROOT/build/mpq_extract"
 clang -O2 -Wall -Wextra "$ROOT/scripts/bnupdate_patch.c" -o "$ROOT/build/bnupdate_patch"

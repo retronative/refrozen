@@ -63,7 +63,7 @@ PATCHER = tool(os.path.join(ROOT, "bin", "bnupdate_patch"), os.path.join(ROOT, "
 
 # ---- StormLib --------------------------------------------------------------
 
-storm = ctypes.CDLL(tool(os.path.join(ROOT, "lib", "libstorm.dylib"), "/opt/homebrew/opt/stormlib/lib/libstorm.dylib"))
+storm = ctypes.CDLL(tool(os.path.join(ROOT, "lib", "libstorm.dylib"), os.environ.get("REFROZEN_STORMLIB", "/opt/homebrew/opt/stormlib/lib/libstorm.dylib")))
 HANDLE = ctypes.c_void_p
 DWORD = ctypes.c_uint32
 MPQ_OPEN_READ_ONLY = 0x100
@@ -109,7 +109,7 @@ storm.SFileGetMaxFileCount.argtypes = [HANDLE]
 storm.SFileGetMaxFileCount.restype = DWORD
 storm.SFileSetMaxFileCount.argtypes = [HANDLE, DWORD]
 storm.SFileSetMaxFileCount.restype = ctypes.c_bool
-storm.SFileGetLastError = storm.SErrGetLastError
+storm.SFileGetLastError = getattr(storm, "SErrGetLastError", None) or storm.GetLastError  # 9.30: GetLastError
 storm.SFileGetLastError.restype = DWORD
 
 

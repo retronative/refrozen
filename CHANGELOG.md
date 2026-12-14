@@ -7,6 +7,38 @@ All notable changes to reFrozen are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0-alpha.1]: 2026-12-14, Linux alpha (experimental, source only)
+
+The first Linux build of reFrozen, for developers and testers. **Nothing changes for Mac users:
+stay on 0.2.1** (no new Mac app; `VERSION` stays 0.2.1). There is no Linux package: you build
+from a source checkout with your own game files. Details and the exact commands are in
+[reference/LINUX.md](reference/LINUX.md).
+
+### Added
+
+- **Linux x86-64 support** (tested on one Ubuntu 26.04.1 machine without a GPU): sockets on Linux
+  (epoll; runtime patch 0030), a lift byte-identical to the macOS one for the same game files, and
+  a terminal first-run setup and launcher, `scripts/linux_setup.py`: dependency check, your
+  installers and CD keys (typed without echo, passed only to the installer), install, recompile,
+  launch. Data in `~/.local/share/reFrozen`.
+- Mutants for code only one platform compiles run on that platform and are reported SKIPPED-HOST
+  elsewhere.
+
+### Verified (software rendering only)
+
+- A full 65-minute DotA 6.83d AI match with nine computer players, to the score screen, without a
+  crash, under Xvfb with software Vulkan (lavapipe): about 12–23 fps for the first 36 minutes,
+  then about 10 fps. That match ran from an install made on a Mac; an install made on Linux by the
+  setup was verified identical and reached the main menu.
+
+### Known issues and limits
+
+- **No real GPU has been tested.** Volunteers welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Sound has not been heard:** audio ran on SDL's dummy driver.
+- Developer setup only: a source checkout and the full toolchain (clang, SDL 3, FFmpeg, StormLib,
+  ...). No graphical setup, desktop entry or package. arm64 Linux and LAN games with other
+  machines are untested.
+
 ## [0.2.1]: 2026-10-30, maintenance
 
 A maintenance release of 0.2.0 Beta. The full notes are on the

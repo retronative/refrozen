@@ -18,7 +18,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 X86 = os.environ.get("REFROZEN_X86RECOMP", os.path.join(ROOT, "tools", "x86recomp"))
-CXX = "/opt/homebrew/opt/llvm/bin/clang++"
+CXX = os.path.join(os.environ.get("REFROZEN_LLVM_BIN", "/opt/homebrew/opt/llvm/bin"), "clang++")
 
 
 def main():

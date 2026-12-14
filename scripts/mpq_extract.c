@@ -3,6 +3,10 @@
 //          -L/opt/homebrew/opt/stormlib/lib -lstorm -o build/mpq_extract
 // Usage: mpq_extract <archive> <out_dir> [listfile]
 #include <StormLib.h>
+// StormLib 9.30 (Ubuntu's libstorm-dev) names it GetLastError; 9.40 SErrGetLastError.
+#if STORMLIB_VERSION <= 0x091E
+#define SErrGetLastError GetLastError
+#endif
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>

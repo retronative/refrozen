@@ -123,6 +123,13 @@ def classify():
     check("classify: the expected check", mutate.classify(m, 1, "ok   a\nFAIL E: x: got 1", 60)[0], "KILLED")
     check("classify: a pass", mutate.classify(m, 0, "", 60)[0], "SURVIVED")
     check("classify: a documented equivalent", mutate.classify(dict(m, equivalent="why"), 0, "", 60)[0], "EQUIVALENT")
+    lx = dict(m, hosts=["linux"], host_reason="Linux-only code")
+    check("hosts: a Linux-only mutant is skipped on macOS, with its reason",
+          mutate.host_skip(lx, "darwin"), "darwin: Linux-only code")
+    check("hosts: ... and runs on Linux", mutate.host_skip(lx, "linux"), None)
+    check("hosts: a mutant without hosts runs everywhere", mutate.host_skip(m, "darwin"), None)
+    check("hosts: every registered host list names known hosts, with a reason",
+          all(set(r["hosts"]) <= {"darwin", "linux"} and r.get("host_reason") for r in MUTANTS if "hosts" in r), True)
 
 
 def changed(tmp):

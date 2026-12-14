@@ -292,6 +292,16 @@ official cooperation. Nothing network-facing is needed before M7.
   - iCCup's official anti-cheat approval, and its integration requirements met.
   - No regression in offline or LAN play (their acceptance tests re-run).
 
+## Linux (experimental; the user's request, 2026-12-11)
+- **L1 — Build, tests and a match on Linux x86-64:** passed on one GCP VM (Ubuntu 26.04.1, no GPU):
+  patch 0030 (sockets), the test suite and the Linux-only mutants, a lift byte-identical to macOS,
+  and a full 65-minute DotA AI match with software Vulkan and dummy audio (`reference/LINUX.md`).
+- **L2 — First-run setup and launcher:** `scripts/linux_setup.py` (terminal), from the player's
+  installers to the main menu on a fresh VM; mutants L2-U1–L2-U12.
+- **Linux alpha (0.3.0-alpha.1):** a source-only pre-release of L1 and L2 for developers and testers.
+- **Open:** gameplay on real GPUs and with sound (volunteers, `CONTRIBUTING.md`), packaging, a
+  graphical setup, LAN with other machines, arm64 Linux.
+
 ## Release packaging *(not a milestone gate; v0.1.0 published 2026-10-27)*
 - **v0.1.0 (first public, offline-only release): published 2026-10-27** as a GitHub pre-release
   (tag `v0.1.0` on `57a0db5`), ad hoc signed and not notarized; its gates and their outcomes are
